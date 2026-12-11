@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grande Champagne : vivre dans le nuage</title>
+<meta name="description" content="Carte web engagée sur le vignoble de la Grande Champagne (Cognac) : évolution des vignes en 2010, 2015, 2020 et aujourd'hui, zones tampons de dérive des pesticides autour des parcelles, cours d'eau et lieux sensibles (écoles, santé, sport). Carte interactive Leaflet avec panneau de chiffres clés, sélecteur d'année et couches activables.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plaidoyer d'association de riverains, factuel, chiffres sourcés
+   IDEA: le plan cadastral du vignoble sur lequel on a dessiné au feutre rouge les zones de pulvérisation
+   PICTURE: la carte plein cadre, vignes vertes, halo rouge des nuages autour
+   COLOUR and TYPE: vert vigne, rouge signal pour la dérive, bleu eau ; Archivo
+   LAYOUT: panneau de lecture 390px + carte pleine hauteur ; empilés sous 780px */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#11161b);--ink:light-dark(#121a14,#e8ede8);--mute:light-dark(#56615a,#9aa69d);--line:light-dark(#dde3de,#283029);--soft:light-dark(#f2f5f0,#1a211c);--vine:#5f8a2f;--red:#c8102e;--blue:#1f6fb2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:390px minmax(0,1fr);height:100vh}
+aside{overflow-y:auto;padding:22px 22px 30px;border-right:1px solid var(--line)}
+.org{font-size:13px;color:var(--mute)}
+h1{font-size:32px;line-height:1.05;margin:10px 0 10px;font-weight:800;text-wrap:balance}
+.lead{margin:0 0 16px;color:var(--mute)}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 18px}
+.kpi div{background:var(--soft);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:28px;line-height:1.1;font-weight:800}
+.kpi .r b{color:var(--red)}.kpi span{font-size:13px;color:var(--mute)}
+h2{font-size:14px;margin:18px 0 8px;font-weight:600}
+.years{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.years button{font:600 15px Archivo,sans-serif;min-height:64px;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+.years button i{display:block;width:60%;background:var(--vine);border-radius:3px 3px 0 0;opacity:.35}
+.years button small{font-weight:400;font-size:13px;color:var(--mute)}
+.years button[aria-pressed=true]{border-color:var(--vine);background:color-mix(in srgb,var(--vine) 12%,transparent)}
+.years button[aria-pressed=true] i{opacity:1}
+.years button:focus-visible,.lay label:focus-within{outline:2px solid var(--red);outline-offset:2px}
+.tl{display:flex;gap:12px;align-items:center}
+#play{width:48px;height:48px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:18px;cursor:pointer;flex:none}
+#play:focus-visible,#yr:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.tlr{flex:1}#yr{width:100%;accent-color:var(--red);height:28px}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.pl{transition:opacity .8s ease}
+.step{margin:8px 0 6px;font-size:14px;line-height:1.4}
+.step b{font-size:19px;display:block;line-height:1.15;margin-bottom:2px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute)}
+.leg i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.lay label{display:flex;gap:10px;align-items:center;min-height:40px;cursor:pointer;font-size:15px}
+.lay input{width:18px;height:18px;accent-color:var(--red);flex:none}
+.sw{width:22px;height:14px;border-radius:3px;flex:none}
+.rings{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:4px 0 2px 32px}
+.rings i{flex:1}.rl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-left:32px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}
+th,td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mute);font-size:13px}
+.src{font-size:13px;color:var(--mute);margin-top:20px;border-top:1px solid var(--line);padding-top:12px}
+.src a{color:inherit}.src p{margin:0 0 8px}
+#map{height:100%;background:#e9ece8}
+.leaflet-container{font-family:Archivo,sans-serif}
+.osm{filter:grayscale(1) brightness(1.06) contrast(.82)}
+.leaflet-tooltip{font:14px Archivo,sans-serif}
+.cn{font:700 12px Archivo,sans-serif;color:#1a1a1a;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;transform:translate(-50%,-50%);pointer-events:none}
+.dock{position:absolute;left:12px;right:12px;bottom:26px;z-index:800;max-width:620px;margin:0 auto;background:color-mix(in srgb,var(--bg) 93%,transparent);backdrop-filter:blur(6px);border-radius:14px;padding:12px 14px;box-shadow:0 4px 18px #0004}
+#load{position:absolute;inset:12px 12px auto auto;z-index:500;background:var(--bg);padding:6px 10px;border-radius:8px;font-size:13px;box-shadow:0 1px 4px #0003}
+@media(max-width:780px){.app{grid-template-columns:1fr;height:auto}#mapwrap{order:-1}.dock{left:6px;right:6px;bottom:18px;padding:9px 10px}.step{font-size:13px}.step b{font-size:16px}aside{border-right:0;border-bottom:1px solid var(--line)}#mapwrap{height:72vh}h1{font-size:28px}}
+</style>
+<div class="app">
+<aside>
+  <div class="org">Collectif des riverains de la Grande Champagne (acteur fictif) · projet de webmapping M2</div>
+  <h1>Dans la Grande Champagne, près d'un logement sur cinq est à moins de 50 m d'une vigne</h1>
+  <p class="lead">Le vignoble du cognac a grossi de 26 % en quinze ans. Il touche désormais les maisons, les écoles et les rivières. Et c'est là que passent les pulvérisateurs.</p>
+  <div class="kpi">
+    <div class="r"><b>1 508</b><span>logements à moins de 20 m d'une vigne</span></div>
+    <div class="r"><b>4</b><span>écoles primaires à moins de 10 m d'une vigne</span></div>
+    <div><b>+26 %</b><span>de surface de vigne entre 2010 et aujourd'hui</span></div>
+    <div><b>11 km</b><span>de cours d'eau à moins de 5 m d'une vigne</span></div>
+  </div>
+
+  <h2>Couches</h2>
+  <div class="lay">
+    <label><input type="checkbox" id="c-nuage" checked><span class="sw" style="background:linear-gradient(90deg,#c8321a,#f39a3b,#ffe3a6)"></span>Nuage de pesticides autour du vignoble de l'année</label>
+    <div class="rings" style="background:linear-gradient(90deg,#b91c0c,#f07820,#fcc45c,#fff0b9,transparent)"></div>
+    <div class="rl"><span>sur les vignes</span><span>100 m</span><span>s'arrête à 200 m</span></div>
+    <p class="note" style="margin:2px 0 8px 32px">Plus foncé là où les vignes se cumulent autour d'un même endroit.</p>
+    <label><input type="checkbox" id="c-nnouv"><span class="sw" style="background:linear-gradient(90deg,#c8321a,#ffe3a6);opacity:.6"></span>Nuage autour des seules vignes nouvelles</label>
+    <label><input type="checkbox" id="c-vigne" checked><span class="sw" style="background:var(--vine)"></span>Vignes</label>
+    <label><input type="checkbox" id="c-eau" checked><span class="sw" style="background:var(--blue);height:4px"></span>Cours d'eau et fossés</label>
+    <label><input type="checkbox" id="c-lieux" checked><span class="sw" style="background:transparent;display:flex;gap:3px;align-items:center"><i style="width:9px;height:9px;border-radius:50%;background:#ffd400;border:1.5px solid #111"></i><i style="width:9px;height:9px;border-radius:50%;background:#fff;border:1.5px solid #111"></i><i style="width:7px;height:7px;border-radius:50%;background:#7fb3e6;border:1.5px solid #111"></i></span>Lieux sensibles : écoles (jaune), santé (blanc), sport (bleu)</label>
+    <label><input type="checkbox" id="c-noms" checked><span class="sw" style="background:transparent;font:700 11px Archivo;color:var(--ink);display:flex;align-items:center;justify-content:center">Ab</span>Noms des communes</label>
+    <label><input type="checkbox" id="c-comm"><span class="sw" style="background:linear-gradient(90deg,#fef0d9,#b30000)"></span>Part des logements à moins de 20 m, par commune</label>
+  </div>
+
+  <h2 id="tabh">Qui est dans le nuage ?</h2>
+  <table class="stack">
+    <thead><tr><th>Distance à la vigne</th><th>Logements</th><th>Écoles</th><th>Santé</th><th>Sport</th></tr></thead>
+    <tbody id="tab"></tbody>
+  </table>
+
+  <div class="src">
+    <p><b>Pourquoi ces distances ?</b> 10 et 20 m sont les zones non traitées recommandées par l'Anses en 2019 pour la vigne (20 m pour les substances les plus préoccupantes). 100 m correspond à la distance à partir de laquelle, selon Générations Futures, la dérive baisse nettement (source militante). 200 m est l'indicateur de proximité utilisé par Santé publique France. L'étude PestiRiv (Anses et Santé publique France, 2025) montre que les riverains vivant à moins de 500 m des vignes sont plus exposés, notamment au folpel, un fongicide spécifique de la vigne.</p>
+    <p><b>Le nuage.</b> Il s'étend jusqu'à 200 m de chaque vigne et s'intensifie quand plusieurs parcelles entourent un même lieu (les sources de dérive s'additionnent). Les vignes situées jusqu'à 200 m au-delà de la Grande Champagne sont prises en compte, pour ne pas couper le nuage à la limite du cru.</p>
+    <p><b>Limites.</b> Ce sont des zones tampons, pas un modèle de dispersion : le vent, le relief, le matériel et les dates de traitement ne sont pas pris en compte. Le RPG ne recense que les parcelles déclarées à la PAC, et 2010 est décrit en îlots et non en parcelles.</p>
+    <p>Sources : RPG 2010, 2015, 2020 et dernière édition (IGN/ASP), BD TOPO (IGN), aire Cognac Grande Champagne (INAO), via les flux WFS de la Géoplateforme. Fond de carte : Plan IGN v2 (Géoplateforme IGN, licence Etalab) ; fond de secours © contributeurs <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Traitements QGIS 3.34, décembre 2026.</p>
+  </div>
+</aside>
+<div id="mapwrap" style="position:relative"><div id="map" role="region" aria-label="Carte du vignoble et des nuages de dérive"></div><div id="load">Chargement des données…</div>
+<div class="dock" id="dock">
+  <div class="tl">
+    <button id="play" aria-label="Lancer l'animation">&#9654;</button>
+    <div class="tlr"><input type="range" id="yr" min="0" max="3" step="1" value="0" aria-label="Année">
+      <div class="ticks"><span>2010</span><span>2015</span><span>2020</span><span>Aujourd'hui</span></div></div>
+  </div>
+  <div class="step" id="step"></div>
+  <div class="leg"><span><i style="background:#2f9e3a;outline:2px solid #e8ffd0"></i>Vignes apparues</span><span><i style="background:transparent;border:1.5px dashed #888"></i>Vignes disparues</span><span><i style="background:#6d8f4a;opacity:.45"></i>Vignes déjà là</span></div>
+</div></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString('fr-FR');
+const Y=['2010','2015','2020','recent'],YL=['2010','2015','2020',"aujourd'hui"];
+const RING={'0-10 m':'#8e0b1f','10-20 m':'#c8102e','20-100 m':'#ef8a62','100-200 m':'#fdd9b5'};
+const PLUME={'0-20 m':['#c42a12',.9],'20-100 m':['#ef7d22',.72],'100-200 m':['#ffd27a',.55],'0-10 m':['#c8321a',.6],'10-20 m':['#d9541f',.5]};
+const map=L.map('map',{preferCanvas:true,zoomSnap:.25,minZoom:10,maxZoom:18});
+map.attributionControl.setPrefix(false).addAttribution('Fond : Plan IGN (Géoplateforme) · données IGN, INAO · © contributeurs OpenStreetMap');
+map.createPane('cloud').style.zIndex=410;map.createPane('labels').style.zIndex=650;map.createPane('vine').style.zIndex=420;map.createPane('top').style.zIndex=440;
+const RC=L.canvas({pane:'cloud',padding:.4}),RV=L.canvas({pane:'vine',padding:.3}),RT=L.canvas({pane:'top',padding:.3});
+
+const lay={},tcache={};let idx=0,stats=null,timer=null;
+function plume(name){if(tcache[name])return Promise.resolve(tcache[name]);return get(name+'.webp').then(r=>r.blob()).then(b=>{const o=L.imageOverlay(URL.createObjectURL(b),window._B,{pane:'cloud',opacity:0,interactive:false,className:'pl'}).addTo(map);tcache[name]=o;return o})}
+function showPlume(name){Object.entries(tcache).forEach(([k,o])=>o.setOpacity(k===name?1:0));if(name)plume(name).then(o=>{if(want===name)requestAnimationFrame(()=>o.setOpacity(1))})}
+let want=null;
+const get=f=>fetch(f).then(r=>{if(!r.ok)throw new Error(f);return r});
+Promise.all([get('fond.json').then(r=>r.json()),get('stats.json').then(r=>r.json())]).then(([fb,st])=>{
+  stats=st;const B=L.latLngBounds(fb.sw,fb.ne);
+  L.imageOverlay('fond.jpg',B,{interactive:false}).addTo(map); // fond de secours
+  L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png',{maxZoom:19,className:'osm'}).addTo(map);
+  map.invalidateSize();map.fitBounds(B,{padding:[10,10]});map.setMaxBounds(B.pad(.15));window._B=B;
+  buildTable();
+  const names=['noms_communes','grande_champagne','communes','cours_eau','lieux_sensibles',...Y.map(y=>'vignes_'+y),...['2015','2020','recent'].flatMap(y=>['nouv_'+y,'disp_'+y])];
+  return Promise.all(names.map(n=>get(n+'.json').then(r=>r.json()).then(j=>[n,j])));
+}).then(list=>{
+  const D=Object.fromEntries(list);
+  lay.noms=L.layerGroup(D.noms_communes.map(c=>L.marker(c.p,{pane:'labels',interactive:false,keyboard:false,icon:L.divIcon({className:'',html:`<div class="cn">${esc(c.n)}</div>`,iconSize:[0,0]})})));
+  lay.zone=L.geoJSON(D.grande_champagne,{renderer:RT,style:{color:'#2b1d2e',weight:2.2,fill:false},interactive:false}).addTo(map);
+  const ch=v=>v<5?'#fef0d9':v<15?'#fdcc8a':v<30?'#fc8d59':v<45?'#e34a33':'#b30000';
+  lay.comm=L.geoJSON(D.communes,{renderer:RV,style:f=>({color:'#fff',weight:1,fillColor:ch(f.properties.part_20m),fillOpacity:.75})})
+    .bindTooltip(l=>{const p=l.feature.properties;return `<b>${esc(p.nom_officiel)}</b><br>${fmt(p.logts_20m)} logements sur ${fmt(p.logts_tot)} à moins de 20 m d'une vigne (${String(p.part_20m).replace('.',',')} %)`},{sticky:true});
+  const ord=a=>['100-200 m','20-100 m','10-20 m','0-20 m','0-10 m'].indexOf(a);
+  const cloud=gj=>{gj.features.sort((a,b)=>ord(a.properties.anneau)-ord(b.properties.anneau));return L.geoJSON(gj,{renderer:RC,interactive:false,style:f=>{const p=PLUME[f.properties.anneau]||['#f39a3b',.5];return{stroke:false,fillColor:p[0],fillOpacity:p[1]}}})};
+  window._cloud=cloud;
+  Y.forEach((y,i)=>{
+    lay['v'+y]=L.geoJSON(D['vignes_'+y],{renderer:RV,interactive:false,style:{stroke:false,fillColor:'#6d8f4a',fillOpacity:.22}});
+    if(i){lay['n'+y]=L.geoJSON(D['nouv_'+y],{renderer:RT,interactive:false,style:{color:'#e8ffd0',weight:1.2,fillColor:'#2f9e3a',fillOpacity:1}});
+      lay['d'+y]=L.geoJSON(D['disp_'+y],{renderer:RT,interactive:false,style:{color:'#777',weight:1,dashArray:'3 3',fillColor:'#999',fillOpacity:.12}});
+}
+  });
+  lay.eau=L.geoJSON(D.cours_eau,{renderer:RT,style:{color:'#1f6fb2',weight:2,opacity:.9}})
+    .bindTooltip(l=>{const p=l.feature.properties;return esc(p.cpx_toponyme_de_cours_d_eau||p.nature||'Cours d\'eau')},{sticky:true});
+  const SH={'Enseignement':{fillColor:'#ffd400',radius:7},'Santé':{fillColor:'#ffffff',radius:7},'Sport':{fillColor:'#7fb3e6',radius:5}};
+  lay.lieux=L.geoJSON(D.lieux_sensibles,{pointToLayer:(f,ll)=>L.circleMarker(ll,{renderer:RT,color:'#111',weight:1.6,fillOpacity:1,...(SH[f.properties.type]||SH.Sport)})})
+    .bindTooltip(l=>{const p=l.feature.properties;return `<b>${esc(p.toponyme||p.nature)}</b><br>${esc(p.nature)} · ${esc(p.commune)}<br>${p.dist_vigne>=9999?'aucune vigne à moins de 300 m':'à '+fmt(p.dist_vigne)+' m de la vigne la plus proche'}`});
+  document.querySelectorAll('.lay input').forEach(i=>i.addEventListener('change',e=>{if(e.target.checked&&e.target.id==='c-nuage')document.getElementById('c-nnouv').checked=false;if(e.target.checked&&e.target.id==='c-nnouv')document.getElementById('c-nuage').checked=false;sync()}));
+  const yr=document.getElementById('yr');yr.addEventListener('input',()=>{idx=+yr.value;stop();sync()});
+  document.getElementById('play').addEventListener('click',()=>{if(timer){stop();return}if(idx>=3)idx=-1;tick();timer=setInterval(tick,2600);document.getElementById('play').innerHTML='&#10074;&#10074;'});
+  sync();document.getElementById('load').remove();Y.forEach(y=>plume('panache_'+y));
+}).catch(e=>{document.getElementById('load').textContent='Les données n\'ont pas pu se charger. Recharge la page.'});
+function tick(){idx++;if(idx>3){stop();return}document.getElementById('yr').value=idx;sync();if(idx>=3)stop()}
+function stop(){clearInterval(timer);timer=null;document.getElementById('play').innerHTML='&#9654;'}
+function buildTable(){
+  const pa=stats.par_annee[Y[idx]],L_=pa.logements,lx=pa.lieux,rows=['0-10 m','10-20 m','20-100 m','100-200 m'],g=(t,a)=>lx[t+'|'+a]||0;
+  document.getElementById('tabh').textContent='Qui est dans le nuage en '+YL[idx]+' ?';
+  document.getElementById('tab').innerHTML=rows.map(a=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${RING[a]};margin-right:6px"></span>${a.replace('-',' à ')}</td><td>${fmt(L_[a]||0)}</td><td>${g('Enseignement',a)}</td><td>${g('Santé',a)}</td><td>${g('Sport',a)}</td></tr>`).join('');
+}
+function stepText(){
+  const y=Y[idx],ev=stats.evolution.find(e=>e[0]===y),el=document.getElementById('step'),pl=stats.par_annee[y].logements,in20=(pl['0-10 m']||0)+(pl['10-20 m']||0),in200=in20+(pl['20-100 m']||0)+(pl['100-200 m']||0);
+  if(!idx){el.innerHTML=`<b>2010 : ${fmt(ev[1])} ha de vigne</b>${fmt(in200)} logements dans le nuage (moins de 200 m), dont ${fmt(in20)} à moins de 20 m. Faites glisser le curseur.`;return}
+  const e=stats.etapes[y];
+  el.innerHTML=`<b>${YL[Y.indexOf(e.de)]} → ${YL[idx]} : +${fmt(e.ha_nouv)} ha</b>${fmt(e.n_nouv)} nouvelles parcelles, ${fmt(e.ha_disp)} ha disparus. Total : ${fmt(ev[1])} ha. Dans le nuage : <strong>${fmt(in200)}</strong> logements à moins de 200 m, dont ${fmt(in20)} à moins de 20 m.`;
+}
+function sync(){
+  if(!lay.zone)return;const on=id=>document.getElementById(id).checked,y=Y[idx];
+  Object.keys(lay).forEach(k=>{if(k!=='zone')map.removeLayer(lay[k])});
+  if(on('c-comm'))lay.comm.addTo(map);
+  want=on('c-nuage')?'panache_'+y:(on('c-nnouv')&&idx?'panache_nouv_'+y:null);showPlume(want);
+  if(on('c-vigne')){lay['v'+y].addTo(map);if(idx){lay['d'+y].addTo(map);lay['n'+y].addTo(map)}}
+  if(on('c-eau'))lay.eau.addTo(map);
+  if(on('c-lieux'))lay.lieux.addTo(map);
+  if(on('c-noms'))lay.noms.addTo(map);
+  stepText();buildTable();
+}
+}
+</script>
+</body>
+</html>
